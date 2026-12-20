@@ -1,12 +1,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { SiteFooter } from "@/components/footer";
-import { SiteHeader } from "@/components/header";
 import {
   ArrowRight,
   FileText,
-  Mic2,
   BrainCircuit,
   Users,
   BarChart3,
@@ -65,9 +62,7 @@ const benefits = [
 
 export default function Home() {
   return (
-    <>
-      <SiteHeader />
-      <main className="min-h-screen overflow-hidden bg-background">
+    <main className="min-h-screen overflow-hidden bg-background">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#0B1020] text-white">
         <div
@@ -125,148 +120,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Interview preview */}
-      <section
-        aria-labelledby="interview-preview-heading"
-        className="relative isolate overflow-hidden border-b border-white/10 bg-[#0B1020] px-6 py-24 text-white lg:px-8"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 opacity-[0.10]"
-          style={{
-            backgroundImage:
-              "radial-gradient(#A78BFA 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-        />
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-40 top-20 -z-10 h-96 w-96 rounded-full bg-violet-600/15 blur-[120px]"
-        />
-
-        <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-bold uppercase tracking-[0.2em] text-violet-300">
-              Inside PrepSure
-            </p>
-            <h2
-              id="interview-preview-heading"
-              className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl"
-            >
-              See what a PrepSure session looks like.
-            </h2>
-            <p className="mt-5 leading-7 text-slate-400">
-              A sample panel conversation, designed to mirror the structure of
-              an interview.
-            </p>
-          </div>
-
-          <div className="relative mx-auto mt-12 w-full max-w-2xl">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-5 rounded-[2rem] bg-violet-500/15 blur-3xl"
-            />
-
-            <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#101426] p-6 text-white shadow-2xl sm:p-8">
-              <div className="flex items-center justify-between border-b border-white/10 pb-5">
-                <p className="text-sm font-semibold">Panel interview</p>
-                <span className="flex items-center gap-2 rounded-full bg-violet-400/10 px-3 py-1.5 text-xs font-medium text-violet-200">
-                  <span className="h-2 w-2 rounded-full bg-violet-300" />
-                  Sample session
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 py-8 sm:gap-4">
-                {[
-                  {
-                    image: "/panelist-1.jpg",
-                    name: "James Carter",
-                    role: "Chairperson",
-                  },
-                  {
-                    image: "/panelist-3.jpg",
-                    name: "Angela Brooks",
-                    role: "Technical",
-                  },
-                  {
-                    image: "/panelist-2.jpg",
-                    name: "Olivia Bennett",
-                    role: "HR specialist",
-                  },
-                ].map((person, index) => (
-                  <div
-                    key={person.name}
-                    className={`relative isolate flex aspect-[3/4] min-w-0 items-end overflow-hidden rounded-2xl border shadow-lg ${
-                      index === 0
-                        ? "border-violet-300"
-                        : "border-white/10"
-                    }`}
-                  >
-                    <Image
-                      src={person.image}
-                      alt=""
-                      fill
-                      sizes="(max-width: 640px) 30vw, 200px"
-                      className="object-cover"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent"
-                    />
-                    <div className="relative z-10 w-full p-1.5 text-center sm:p-4">
-                      <p className="text-[10px] font-semibold leading-tight text-white sm:text-sm sm:leading-normal">
-                        {person.name}
-                      </p>
-                      <p className="mt-1 text-[8px] leading-tight text-slate-200 sm:text-[10px] sm:leading-normal">
-                        {person.role}
-                      </p>
-                      {index === 0 && (
-                        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-violet-300/20 px-1.5 py-1 text-[8px] font-semibold text-violet-100 sm:mt-3 sm:gap-1.5 sm:px-2.5 sm:text-[9px]">
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-300" />
-                          Speaking
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
-                <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-violet-300">
-                  <Mic2 size={15} />
-                  JAMES CARTER · PANEL CHAIRPERSON
-                </div>
-                <p className="text-sm leading-7 text-slate-200">
-                  "Welcome. Thank you for joining us today. To begin, could
-                  you please introduce yourself and tell us a little about
-                  your professional background?"
-                </p>
-                <div className="mt-5 flex items-center gap-1.5">
-                  {[12, 20, 28, 16, 24, 32, 18, 26, 14, 22, 30, 16].map(
-                    (height, index) => (
-                      <span
-                        key={index}
-                        className="w-1 rounded-full bg-primary"
-                        style={{ height }}
-                      />
-                    )
-                  )}
-                  <span className="ml-2 text-xs text-slate-400">
-                    AI panel speaking
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-5 flex items-center justify-between text-xs text-slate-400">
-                <span>Tailored to your CV and target role</span>
-                <span>PrepSure AI</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* How it works */}
       <section
         id="how-it-works"
@@ -281,7 +134,7 @@ export default function Home() {
               From application to interview confidence
             </h2>
             <p className="mt-5 leading-7 text-muted-foreground">
-              Everything starts with the job you're pursuing. PrepSure
+              Everything starts with the job you&apos;re pursuing. PrepSure
               builds a preparation experience around it.
             </p>
           </div>
@@ -370,8 +223,6 @@ export default function Home() {
         </div>
       </section>
 
-      </main>
-      <SiteFooter />
-    </>
+    </main>
   );
 }

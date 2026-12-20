@@ -1,16 +1,45 @@
+
 "use client";
 
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Menu, UserRound, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Menu, UserRound, X, LogOut } from "lucide-react";
 
-type SiteHeaderProps = {
-  isAuthenticated?: boolean;
-};
+import { useAuth } from "@/providers/auth-provider";
+import {
+  logoutUser,
+  getAuthErrorMessage,
+} from "@/lib/firebase/auth";
 
-export function SiteHeader({ isAuthenticated = false }: SiteHeaderProps) {
+export function SiteHeader() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  const isAuthenticated = !loading && !!user?.emailVerified;
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      await logoutUser();
+      setMobileMenuOpen(false);
+      router.replace("/login");
+      router.refresh();
+    } catch (error) {
+      setLogoutError(
+        getAuthErrorMessage(error, "Unable to log out. Please try again.")
+      );
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B1020]/95 text-white backdrop-blur-xl">
@@ -22,14 +51,55 @@ export function SiteHeader({ isAuthenticated = false }: SiteHeaderProps) {
           </span>
         </Link>
 
-        {isAuthenticated ? (
-          <Link
-            href="/profile"
-            aria-label="Open your profile"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-violet-300/30 bg-violet-300/10 text-violet-100"
-          >
-            <UserRound aria-hidden="true" size={19} />
-          </Link>
+        {loading ? (
+          <div className="h-9 w-20 animate-pulse rounded-lg bg-white/10" />
+        ) : isAuthenticated ? (
+          <div className="flex items-center gap-3">
+            <Link
+              href="/profile"
+              aria-label="Open your profile"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-violet-300/30 bg-violet-300/10 text-violet-100 transition hover:bg-violet-300/20"
+            >
+              <UserRound aria-hidden="true" size={19} />
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 sm:flex"
+            >
+              <LogOut size={17} />
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Log out"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 sm:hidden"
+            >
+              <LogOut size={19} />
+            </button>
+          </div>
+        ) : user ? (
+          <div className="flex items-center gap-3">
+            <Link
+              href="/verify-email"
+              className="text-sm font-semibold text-violet-200 hover:text-white"
+            >
+              Verify email
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="text-sm font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+            >
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+          </div>
         ) : (
           <>
             <nav className="hidden items-center gap-8 text-sm font-medium text-slate-300 md:flex">
@@ -55,7 +125,7 @@ export function SiteHeader({ isAuthenticated = false }: SiteHeaderProps) {
                 href="/register"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition hover:opacity-90"
               >
-                Get started <ArrowRight size={16} />
+                Get started
               </Link>
             </div>
 
@@ -73,7 +143,13 @@ export function SiteHeader({ isAuthenticated = false }: SiteHeaderProps) {
         )}
       </div>
 
-      {!isAuthenticated && mobileMenuOpen && (
+      {logoutError && (
+        <p role="alert" className="px-6 pb-3 text-right text-xs text-rose-300">
+          {logoutError}
+        </p>
+      )}
+
+      {!loading && !user && mobileMenuOpen && (
         <nav
           id="mobile-navigation"
           className="border-t border-white/10 bg-[#0B1020] px-6 py-5 sm:hidden"
@@ -100,10 +176,7 @@ export function SiteHeader({ isAuthenticated = false }: SiteHeaderProps) {
             >
               About PrepSure
             </a>
-            <div className="flex gap-5 border-t border-white/10 pt-5">
-              <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
-                Log in
-              </Link>
+            <div className="flex border-t border-white/10 pt-5">
               <Link
                 href="/register"
                 onClick={() => setMobileMenuOpen(false)}

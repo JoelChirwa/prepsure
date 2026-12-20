@@ -1,14 +1,21 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { SiteFooter } from "@/components/footer";
-import { SiteHeader } from "@/components/header";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Textarea } from "@/components/ui/textarea";
 
-const PROFILE_STORAGE_KEY = "prepsure-profile";
+import { useAuth } from "@/providers/auth-provider";
+
+import {
+  calculateProfileCompletion,
+  getUserProfile,
+  saveUserProfile,
+  type ProfileData,
+} from "@/lib/firebase/profile";
 
 const STEPS = [
   "Personal Information",
@@ -34,112 +41,87 @@ const MALAWI_EDUCATION_LEVELS = [
   { value: "Doctorate", label: "Doctorate (PhD)" },
 ] as const;
 
-type EducationEntry = {
-  id: string;
-  qualification: string;
-  institution: string;
-  field: string;
-  yearObtained: string;
-};
+const MALAWI_DISTRICT_REGIONS = [
+  {
+    name: "Northern Region",
+    districts: ["Chitipa", "Karonga", "Likoma", "Mzimba", "Nkhata Bay", "Rumphi"],
+  },
+  {
+    name: "Central Region",
+    districts: [
+      "Dedza",
+      "Dowa",
+      "Kasungu",
+      "Lilongwe",
+      "Mchinji",
+      "Nkhotakota",
+      "Ntcheu",
+      "Ntchisi",
+      "Salima",
+    ],
+  },
+  {
+    name: "Southern Region",
+    districts: [
+      "Balaka",
+      "Blantyre",
+      "Chikwawa",
+      "Chiradzulu",
+      "Machinga",
+      "Mangochi",
+      "Mulanje",
+      "Mwanza",
+      "Neno",
+      "Nsanje",
+      "Phalombe",
+      "Thyolo",
+      "Zomba",
+    ],
+  },
+] as const;
 
-type ExperienceEntry = {
-  id: string;
-  position: string;
-  organization: string;
-  startDate: string;
-  endDate: string;
-  currentlyWorking: boolean;
-  responsibilities: string[];
-};
-
-type AwardEntry = {
-  id: string;
-  title: string;
-  organization: string;
-  year: string;
-  description: string;
-};
-
-type LanguageEntry = {
-  id: string;
-  name: string;
-  proficiency: string;
-};
-
-type MembershipEntry = {
-  id: string;
-  name: string;
-  organization: string;
-  details: string;
-};
-
-type ProfileData = {
-  fullName: string;
-  gender: string;
-  summary: string;
-  phoneNumbers: string[];
-  email: string;
-  location: string;
-  address: string;
-  linkedin: string;
-  website: string;
-  education: EducationEntry[];
-  experience: ExperienceEntry[];
-  skills: string[];
-  awards: AwardEntry[];
-  languages: LanguageEntry[];
-  memberships: MembershipEntry[];
-};
+function isMalawiDistrict(value: string): boolean {
+  return MALAWI_DISTRICT_REGIONS.some((region) =>
+    region.districts.some((district) => district === value)
+  );
+}
 
 type StoredProfile = {
-  version: 1;
-  step: number;
+  currentStep: number;
   completed: boolean;
+  completionPercentage: number;
   data: ProfileData;
 };
 
 type PageMode = "empty" | "resume" | "wizard" | "review" | "profile";
 
-const createEmptyProfile = (): ProfileData => ({
-  fullName: "",
-  gender: "",
-  summary: "",
-  phoneNumbers: [""],
-  email: "",
-  location: "",
-  address: "",
-  linkedin: "",
-  website: "",
-  education: [],
-  experience: [],
-  skills: [""],
-  awards: [],
-  languages: [],
-  memberships: [],
-});
+function createEmptyProfile(
+  fullName = "",
+  email = ""
+): ProfileData {
+  return {
+    fullName,
+    gender: "",
+    summary: "",
+    phoneNumbers: [""],
+    email,
+    location: "",
+    address: "",
+    linkedin: "",
+    website: "",
+    education: [],
+    experience: [],
+    skills: [""],
+    awards: [],
+    languages: [],
+    memberships: [],
+  };
+}
 
 const createId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readString(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
-function readRecords(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
-}
 
 function normalizeResponsibilities(value: unknown): string[] {
   if (Array.isArray(value)) {
@@ -164,197 +146,43 @@ function requiresFieldOfStudy(level: string): boolean {
   return !/\b(JCE|MSCE)\b/i.test(level);
 }
 
-function hasProfileContent(data: ProfileData): boolean {
-  return Boolean(
-    data.fullName.trim() ||
-      data.gender ||
-      data.summary.trim() ||
-      data.email.trim() ||
-      data.phoneNumbers.some((phone) => phone.trim()) ||
-      data.location.trim() ||
-      data.address.trim() ||
-      data.linkedin.trim() ||
-      data.website.trim() ||
-      data.education.length ||
-      data.experience.length ||
-      data.skills.some((skill) => skill.trim()) ||
-      data.awards.length ||
-      data.languages.length ||
-      data.memberships.length,
-  );
-}
-
-function isProfileData(value: unknown): value is ProfileData {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.fullName === "string" &&
-    typeof value.gender === "string" &&
-    typeof value.summary === "string" &&
-    Array.isArray(value.phoneNumbers) &&
-    value.phoneNumbers.every((item) => typeof item === "string") &&
-    typeof value.email === "string" &&
-    typeof value.location === "string" &&
-    typeof value.address === "string" &&
-    typeof value.linkedin === "string" &&
-    typeof value.website === "string" &&
-    Array.isArray(value.education) &&
-    Array.isArray(value.experience) &&
-    Array.isArray(value.skills) &&
-    value.skills.every((item) => typeof item === "string") &&
-    Array.isArray(value.awards) &&
-    Array.isArray(value.languages) &&
-    Array.isArray(value.memberships)
-  );
-}
-
-function isStoredProfile(value: unknown): value is StoredProfile {
-  return (
-    isRecord(value) &&
-    value.version === 1 &&
-    typeof value.step === "number" &&
-    typeof value.completed === "boolean" &&
-    isProfileData(value.data)
-  );
-}
-
-function migrateLegacyProfile(value: unknown): StoredProfile | null {
-  if (!isRecord(value)) return null;
-
-  const personal = isRecord(value.personal) ? value.personal : {};
-  const oldEducation = readRecords(value.education);
-  const oldExperience = readRecords(value.experience);
-  const oldAwards = readRecords(value.certifications);
-  const oldLanguages = readRecords(value.languages);
-  const oldOther = readRecords(value.other);
-  const phone = readString(personal.phone);
-
-  const data: ProfileData = {
-    ...createEmptyProfile(),
-    fullName: readString(personal.fullName),
-    summary: readString(personal.summary),
-    email: readString(personal.email),
-    phoneNumbers: phone ? [phone] : [""],
-    location: readString(personal.location),
-    linkedin: readString(personal.linkedin),
-    website: readString(personal.website),
-    education: oldEducation.map((entry) => ({
-      id: createId(),
-      qualification: readString(entry.qualification),
-      institution: readString(entry.institution),
-      field: readString(entry.field),
-      yearObtained: readString(entry.endYear) || readString(entry.startYear),
-    })),
-    experience: oldExperience.map((entry) => ({
-      id: createId(),
-      position: readString(entry.role),
-      organization: readString(entry.company),
-      startDate: readString(entry.startDate),
-      endDate: readString(entry.endDate),
-      currentlyWorking: false,
-      responsibilities: normalizeResponsibilities(entry.description),
-    })),
-    skills: readStringArray(value.skills),
-    awards: oldAwards.map((entry) => ({
-      id: createId(),
-      title: readString(entry.name) || readString(entry.title),
-      organization: readString(entry.issuer) || readString(entry.organization),
-      year: readString(entry.year),
-      description: readString(entry.description),
-    })),
-    languages: oldLanguages.map((entry) => ({
-      id: createId(),
-      name: readString(entry.name),
-      proficiency: readString(entry.proficiency),
-    })),
-    memberships: oldOther.map((entry) => ({
-      id: createId(),
-      name: readString(entry.title),
-      organization: "",
-      details: readString(entry.details),
-    })),
-  };
+function normalizeProfileData(data: ProfileData): ProfileData {
+  const emptyProfile = createEmptyProfile();
 
   return {
-    version: 1,
-    step: 0,
-    completed: hasProfileContent(data),
-    data,
+    ...emptyProfile,
+    ...data,
+    gender: data.gender === "Male" || data.gender === "Female" ? data.gender : "",
+    phoneNumbers: Array.isArray(data.phoneNumbers)
+      ? data.phoneNumbers.filter((phone) => typeof phone === "string")
+      : emptyProfile.phoneNumbers,
+    education: Array.isArray(data.education)
+      ? data.education.map((entry) => ({
+          ...entry,
+          id: entry.id || createId(),
+          qualification: normalizeEducationLevel(entry.qualification ?? ""),
+        }))
+      : emptyProfile.education,
+    experience: Array.isArray(data.experience)
+      ? data.experience.map((entry) => ({
+          ...entry,
+          id: entry.id || createId(),
+          responsibilities: normalizeResponsibilities(entry.responsibilities),
+        }))
+      : emptyProfile.experience,
+    skills: Array.isArray(data.skills)
+      ? data.skills.filter((skill) => typeof skill === "string")
+      : emptyProfile.skills,
+    awards: Array.isArray(data.awards)
+      ? data.awards.map((entry) => ({ ...entry, id: entry.id || createId() }))
+      : emptyProfile.awards,
+    languages: Array.isArray(data.languages)
+      ? data.languages.map((entry) => ({ ...entry, id: entry.id || createId() }))
+      : emptyProfile.languages,
+    memberships: Array.isArray(data.memberships)
+      ? data.memberships.map((entry) => ({ ...entry, id: entry.id || createId() }))
+      : emptyProfile.memberships,
   };
-}
-
-function parseStoredProfile(snapshot: string): {
-  profile: StoredProfile | null;
-  error: string | null;
-} {
-  if (!snapshot) return { profile: null, error: null };
-  if (snapshot === "__storage_unavailable__") {
-    return {
-      profile: null,
-      error: "Browser storage is unavailable. Your profile progress cannot be saved on this device.",
-    };
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(snapshot);
-    if (isStoredProfile(parsed)) {
-      return {
-        profile: {
-          ...parsed,
-          step: Math.max(0, Math.min(STEPS.length - 1, parsed.step)),
-          data: {
-            ...parsed.data,
-            experience: parsed.data.experience.map((entry) => ({
-              ...entry,
-              responsibilities: normalizeResponsibilities(entry.responsibilities),
-            })),
-            education: parsed.data.education.map((entry) => ({
-              ...entry,
-              qualification: normalizeEducationLevel(entry.qualification),
-            })),
-            gender:
-              parsed.data.gender === "Male" || parsed.data.gender === "Female"
-                ? parsed.data.gender
-                : "",
-          },
-        },
-        error: null,
-      };
-    }
-
-    const migrated = migrateLegacyProfile(parsed);
-    return migrated
-      ? { profile: migrated, error: null }
-      : {
-          profile: null,
-          error: "The saved profile could not be read. You can start a new profile below.",
-        };
-  } catch {
-    return {
-      profile: null,
-      error: "The saved profile could not be read. You can start a new profile below.",
-    };
-  }
-}
-
-function subscribeToProfile(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener("prepsure-profile-updated", callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener("prepsure-profile-updated", callback);
-  };
-}
-
-function getProfileSnapshot() {
-  try {
-    return window.localStorage.getItem(PROFILE_STORAGE_KEY) ?? "";
-  } catch {
-    return "__storage_unavailable__";
-  }
-}
-
-function getServerProfileSnapshot() {
-  return "";
 }
 
 function ProfileInput({
@@ -599,7 +427,7 @@ function ProfilePreview({ data }: { data: ProfileData }) {
           <div className="space-y-1 text-sm text-slate-700">
             <p>Phone: {valueOrEmpty(data.phoneNumbers.filter(Boolean).join(", "))}</p>
             <p>Email: {valueOrEmpty(data.email)}</p>
-            <p>Location: {valueOrEmpty(data.location)}</p>
+            <p>District: {valueOrEmpty(data.location)}</p>
             <p>Address: {valueOrEmpty(data.address)}</p>
             <p>LinkedIn: {valueOrEmpty(data.linkedin)}</p>
             <p>Website: {valueOrEmpty(data.website)}</p>
@@ -727,38 +555,135 @@ function ProfilePreview({ data }: { data: ProfileData }) {
 }
 
 export default function ProfilePage() {
-  const snapshot = useSyncExternalStore(
-    subscribeToProfile,
-    getProfileSnapshot,
-    getServerProfileSnapshot,
-  );
-  const parsedSnapshot = useMemo(() => parseStoredProfile(snapshot), [snapshot]);
-  const [profileOverride, setProfileOverride] = useState<StoredProfile | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const [profile, setProfile] = useState<StoredProfile | null>(null);
   const [modeOverride, setModeOverride] = useState<PageMode | null>(null);
-  const [storageError, setStorageError] = useState<string | null>(null);
-  const profile = profileOverride ?? parsedSnapshot.profile;
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const saveTimerRef = useRef<number | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveRevisionRef = useRef(0);
   const mode =
     modeOverride ??
     (profile ? (profile.completed ? "profile" : "resume") : "empty");
 
-  function persist(nextProfile: StoredProfile) {
-    setProfileOverride(nextProfile);
-    try {
-      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
-      window.dispatchEvent(new Event("prepsure-profile-updated"));
-      setStorageError(null);
-    } catch {
-      setStorageError(
-        "Changes are visible for this session, but could not be saved in browser storage.",
-      );
+  useEffect(() => {
+    if (authLoading || !user) return;
+
+    let active = true;
+    getUserProfile(user.uid)
+      .then((savedProfile) => {
+        if (!active) return;
+        const loadedProfile = savedProfile
+          ? {
+              data: normalizeProfileData(savedProfile.data),
+              completionPercentage: savedProfile.completionPercentage,
+              currentStep: Math.max(
+                0,
+                Math.min(STEPS.length - 1, savedProfile.currentStep),
+              ),
+              completed: savedProfile.completed,
+            }
+          : null;
+        setProfile(loadedProfile);
+        setModeOverride(null);
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? `Unable to load your profile: ${error.message}`
+            : "Unable to load your profile. Please try again.",
+        );
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, user, loadAttempt]);
+
+  async function saveToFirestore(
+    nextProfile: StoredProfile,
+    revision: number,
+  ): Promise<boolean> {
+    if (!user) {
+      if (revision === saveRevisionRef.current) {
+        setSaveError("Your account is not available. Please sign in again to save.");
+      }
+      return false;
     }
+
+    const operation = saveQueueRef.current.then(() =>
+      saveUserProfile(
+        user.uid,
+        nextProfile.data,
+        calculateProfileCompletion(nextProfile.data),
+        nextProfile.currentStep,
+        nextProfile.completed,
+      ),
+    );
+    saveQueueRef.current = operation.catch(() => undefined);
+
+    try {
+      await operation;
+      if (revision === saveRevisionRef.current) setSaveError(null);
+      return true;
+    } catch (error) {
+      if (revision === saveRevisionRef.current) {
+        setSaveError(
+          error instanceof Error
+            ? `Unable to save your profile: ${error.message}`
+            : "Unable to save your profile. Please try again.",
+        );
+      }
+      return false;
+    }
+  }
+
+  function persist(nextProfile: StoredProfile) {
+    const profileToSave = {
+      ...nextProfile,
+      completionPercentage: calculateProfileCompletion(nextProfile.data),
+    };
+    setProfile(profileToSave);
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+
+    const revision = ++saveRevisionRef.current;
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void saveToFirestore(profileToSave, revision);
+    }, 600);
+  }
+
+  async function flushProfile(nextProfile: StoredProfile): Promise<boolean> {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const revision = ++saveRevisionRef.current;
+    return saveToFirestore(
+      {
+        ...nextProfile,
+        completionPercentage: calculateProfileCompletion(nextProfile.data),
+      },
+      revision,
+    );
   }
 
   function updateData(updater: (current: ProfileData) => ProfileData) {
     const current = profile ?? {
-      version: 1 as const,
-      step: 0,
+      currentStep: 0,
       completed: false,
+      completionPercentage: 0,
       data: createEmptyProfile(),
     };
     persist({ ...current, completed: false, data: updater(current.data) });
@@ -768,83 +693,111 @@ export default function ProfilePage() {
     if (!profile) return;
     persist({
       ...profile,
-      step: Math.max(0, Math.min(STEPS.length - 1, step)),
+      currentStep: Math.max(0, Math.min(STEPS.length - 1, step)),
       completed: false,
     });
   }
 
   function startProfile() {
     const nextProfile = profile ?? {
-      version: 1 as const,
-      step: 0,
+      currentStep: 0,
       completed: false,
-      data: createEmptyProfile(),
+      completionPercentage: 0,
+      data: createEmptyProfile(user?.displayName ?? "", user?.email ?? ""),
     };
-    persist({ ...nextProfile, step: 0, completed: false });
+    persist({ ...nextProfile, currentStep: 0, completed: false });
     setModeOverride("wizard");
   }
 
-  function saveProfile() {
+  async function saveProfile() {
     if (!profile) return;
-    persist({ ...profile, completed: true });
-    setModeOverride("profile");
+    const nextProfile = { ...profile, completed: true };
+    persist(nextProfile);
+    if (await flushProfile(nextProfile)) setModeOverride("profile");
+  }
+
+  async function exitWizard() {
+    if (profile && !(await flushProfile(profile))) return;
+    setModeOverride("resume");
   }
 
   return (
-    <>
-      <SiteHeader />
-      <main className="min-h-[70vh] bg-[#FAF8F5]">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-          {mode === "empty" && (
-            <EmptyProfile
-              onStart={startProfile}
-              storageError={storageError ?? parsedSnapshot.error}
-            />
-          )}
-
-          {mode === "resume" && profile && (
-            <ResumeProfile
-              profile={profile}
-              onResume={() => setModeOverride("wizard")}
-              onRestart={startProfile}
-              storageError={storageError}
-            />
-          )}
-
-          {mode === "wizard" && profile && (
-            <ProfileWizard
-              profile={profile}
-              storageError={storageError}
-              onUpdateData={updateData}
-              onUpdateStep={updateStep}
-              onExit={() => setModeOverride("resume")}
-              onReview={() => setModeOverride("review")}
-            />
-          )}
-
-          {mode === "review" && profile && (
-            <ReviewProfile
-              data={profile.data}
-              storageError={storageError}
-              onBack={() => {
-                updateStep(STEPS.length - 1);
-                setModeOverride("wizard");
+    <main className="min-h-[70vh] flex-1 bg-[#FAF8F5]">
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+        {profileLoading ? (
+          <div className="flex flex-col items-center gap-4 py-16">
+            <LoadingSpinner label="Loading your profile" />
+            <p className="text-center text-sm text-slate-500">
+              Loading your profile...
+            </p>
+          </div>
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="mx-auto max-w-lg rounded-2xl border border-rose-200 bg-white p-6 text-center"
+          >
+            <p className="text-sm text-rose-700">{loadError}</p>
+            <Button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setProfileLoading(true);
+                setLoadAttempt((attempt) => attempt + 1);
               }}
-              onSave={saveProfile}
-            />
-          )}
+              className="mt-5 rounded-xl bg-[#B85C38] text-white hover:bg-[#9F482C]"
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <>
+            {mode === "empty" && (
+              <EmptyProfile onStart={startProfile} storageError={saveError} />
+            )}
 
-          {mode === "profile" && profile && (
-            <SavedProfile
-              data={profile.data}
-              storageError={storageError}
-              onEdit={startProfile}
-            />
-          )}
-        </div>
-      </main>
-      <SiteFooter />
-    </>
+            {mode === "resume" && profile && (
+              <ResumeProfile
+                profile={profile}
+                onResume={() => setModeOverride("wizard")}
+                onRestart={startProfile}
+                storageError={saveError}
+              />
+            )}
+
+            {mode === "wizard" && profile && (
+              <ProfileWizard
+                profile={profile}
+                storageError={saveError}
+                onUpdateData={updateData}
+                onUpdateStep={updateStep}
+                onExit={exitWizard}
+                onReview={() => setModeOverride("review")}
+              />
+            )}
+
+            {mode === "review" && profile && (
+              <ReviewProfile
+                data={profile.data}
+                storageError={saveError}
+                onBack={() => {
+                  updateStep(STEPS.length - 1);
+                  setModeOverride("wizard");
+                }}
+                onSave={saveProfile}
+              />
+            )}
+
+            {mode === "profile" && profile && (
+              <SavedProfile
+                data={profile.data}
+                storageError={saveError}
+                onEdit={startProfile}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </main>
   );
 }
 
@@ -934,8 +887,11 @@ function ResumeProfile({
           Pick up where you left off
         </h1>
         <p className="mt-3 text-slate-600">
-          Your draft is saved in this browser at Step {profile.step + 1} of {STEPS.length}:{" "}
-          <span className="font-semibold text-slate-800">{STEPS[profile.step]}</span>.
+          Your draft is saved to your account at Step {profile.currentStep + 1} of {STEPS.length}:{" "}
+          <span className="font-semibold text-slate-800">
+            {STEPS[profile.currentStep]}
+          </span>
+          .
         </p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row">
           <Button
@@ -955,8 +911,8 @@ function ResumeProfile({
           </Button>
         </div>
         <p className="mt-5 text-xs leading-5 text-slate-500">
-          Progress is stored locally in this browser. Account name syncing and CV autofill are not
-          connected yet.
+          Progress is saved to your account. Account name syncing and CV autofill are not connected
+          yet.
         </p>
       </div>
     </div>
@@ -978,7 +934,7 @@ function ProfileWizard({
   onExit: () => void;
   onReview: () => void;
 }) {
-  const { data, step } = profile;
+  const { data, currentStep: step } = profile;
   const isFinalStep = step === STEPS.length - 1;
 
   function continueStep() {
@@ -1038,7 +994,7 @@ function ProfileWizard({
           />
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          Progress is saved in this browser. Account name syncing and CV autofill are not connected
+          Progress is saved to your account. Account name syncing and CV autofill are not connected
           yet.
         </p>
       </div>
@@ -1146,13 +1102,38 @@ function ProfileWizard({
                 onChange={(value) => updateField("email", value)}
                 placeholder="you@example.com"
               />
-              <ProfileInput
-                id="profile-location"
-                label="Location"
-                value={data.location}
-                onChange={(value) => updateField("location", value)}
-                placeholder="City, Country"
-              />
+              <div className="space-y-2">
+                <Label
+                  htmlFor="profile-location"
+                  className="text-sm font-semibold text-slate-800"
+                >
+                  District
+                </Label>
+                <select
+                  id="profile-location"
+                  value={data.location}
+                  onChange={(event) =>
+                    updateField("location", event.target.value)
+                  }
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-[#B85C38] focus:ring-2 focus:ring-[#B85C38]/20"
+                >
+                  <option value="">Select a district</option>
+                  {data.location && !isMalawiDistrict(data.location) && (
+                    <option value={data.location}>
+                      {data.location} (current value)
+                    </option>
+                  )}
+                  {MALAWI_DISTRICT_REGIONS.map((region) => (
+                    <optgroup key={region.name} label={region.name}>
+                      {region.districts.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
               <ProfileInput
                 id="profile-address"
                 label="Physical Address"
@@ -1883,8 +1864,8 @@ function ReviewProfile({
         </Button>
       </div>
       <p className="mt-4 text-center text-xs leading-5 text-slate-500">
-        This profile is saved in this browser only. Account display-name syncing is not connected
-        yet.
+        This profile is saved to your PrepSure account. Account display-name syncing is not
+        connected yet.
       </p>
     </div>
   );
@@ -1922,8 +1903,8 @@ function SavedProfile({
       </div>
       <ProfilePreview data={data} />
       <p className="mt-4 text-center text-xs leading-5 text-slate-500">
-        This profile is saved in this browser only. Account display-name syncing is not connected
-        yet.
+        This profile is saved to your PrepSure account. Account display-name syncing is not
+        connected yet.
       </p>
     </div>
   );
