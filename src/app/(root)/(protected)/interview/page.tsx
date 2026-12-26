@@ -141,19 +141,24 @@ export default function InterviewPage() {
         const sessionResult: {
           error?: string;
           session?: { sessionId?: string; expiresAt?: string };
-        } = await sessionResponse.json();
+        } = await sessionResponse.json().catch(() => ({}));
+
+        if (sessionResponse.status === 404) {
+          setNeedsSessionCreation(true);
+          setError(
+            "No active interview session was found. Please create an interview from a job description first."
+          );
+          setStatus("Interview setup required");
+          return;
+        }
 
         if (
           !sessionResponse.ok ||
           typeof sessionResult.session?.sessionId !== "string"
         ) {
-          if (sessionResponse.status === 404) {
-            setNeedsSessionCreation(true);
-          }
-
           throw new Error(
             sessionResult.error ||
-              "Your interview session could not be found. Please return to Interview Creation."
+              "Your interview session could not be loaded. Please go to Interview Creation."
           );
         }
 
@@ -181,8 +186,9 @@ export default function InterviewPage() {
         }),
       });
 
-      const preparationData: ApiResponse =
-        await preparationResponse.json();
+      const preparationData: ApiResponse = await preparationResponse
+        .json()
+        .catch(() => ({}));
 
       if (!preparationResponse.ok) {
         const preparationError =
@@ -192,10 +198,18 @@ export default function InterviewPage() {
           localStorage.removeItem(storageKey);
           sessionStorage.removeItem(storageKey);
           setNeedsSessionCreation(true);
+          setError(
+            "Your interview session has expired or could not be found. Please create a new interview session."
+          );
+          setStatus("Interview setup required");
+          return;
         }
 
         if (preparationError.includes("candidate profile")) {
           setNeedsProfileCompletion(true);
+          setError(preparationError);
+          setStatus("Profile required");
+          return;
         }
 
         throw new Error(preparationError);
@@ -409,7 +423,7 @@ export default function InterviewPage() {
                     href="/interview-creation"
                     className="mt-2 inline-block font-semibold underline"
                   >
-                    Return to Interview Creation
+                    Go to Interview Creation
                   </Link>
                 )}
                 {needsProfileCompletion && (

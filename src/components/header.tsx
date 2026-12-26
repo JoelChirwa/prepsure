@@ -46,7 +46,10 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B1020]/95 text-white backdrop-blur-xl">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2">
+        <Link
+          href={isAuthenticated ? "/interview" : "/"}
+          className="flex items-center gap-2"
+        >
           <Image src="/logo.svg" alt="" width={39} height={34} />
           <span className="text-xl font-bold tracking-tight">
             Prep<span className="text-[#FFC19E]">Sure</span>

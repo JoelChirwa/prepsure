@@ -1,6 +1,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { HomeGate } from "@/components/home-gate";
 import {
   ArrowRight,
   FileText,
@@ -62,7 +63,8 @@ const benefits = [
 
 export default function Home() {
   return (
-    <main className="min-h-screen overflow-hidden bg-background">
+    <HomeGate>
+      <main className="min-h-screen overflow-hidden bg-background">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#0B1020] text-white">
         <div
@@ -224,5 +226,6 @@ export default function Home() {
       </section>
 
     </main>
+    </HomeGate>
   );
 }
