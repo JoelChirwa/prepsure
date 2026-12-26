@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/providers/auth-provider";
 
-export default function InterviewPage() {
+export default function InterviewCreationPage() {
   const { user } = useAuth();
   const router = useRouter();
 
@@ -146,6 +146,7 @@ export default function InterviewPage() {
         JSON.stringify({
           sessionId: result.sessionId,
           expiresAt: result.expiresAt,
+          userId: user.uid,
         })
       );
 

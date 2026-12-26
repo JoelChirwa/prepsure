@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -561,10 +562,19 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const saveTimerRef = useRef<number | null>(null);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const saveRevisionRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const mode =
     modeOverride ??
     (profile ? (profile.completed ? "profile" : "resume") : "empty");
@@ -632,10 +642,12 @@ export default function ProfilePage() {
 
     try {
       await operation;
-      if (revision === saveRevisionRef.current) setSaveError(null);
+      if (mountedRef.current && revision === saveRevisionRef.current) {
+        setSaveError(null);
+      }
       return true;
     } catch (error) {
-      if (revision === saveRevisionRef.current) {
+      if (mountedRef.current && revision === saveRevisionRef.current) {
         setSaveError(
           error instanceof Error
             ? `Unable to save your profile: ${error.message}`
@@ -710,15 +722,26 @@ export default function ProfilePage() {
   }
 
   async function saveProfile() {
-    if (!profile) return;
-    const nextProfile = { ...profile, completed: true };
-    persist(nextProfile);
-    if (await flushProfile(nextProfile)) setModeOverride("profile");
+    if (!profile || isSaving) return;
+    setIsSaving(true);
+    try {
+      const nextProfile = { ...profile, completed: true };
+      persist(nextProfile);
+      if (await flushProfile(nextProfile)) setModeOverride("profile");
+    } finally {
+      if (mountedRef.current) setIsSaving(false);
+    }
   }
 
   async function exitWizard() {
-    if (profile && !(await flushProfile(profile))) return;
-    setModeOverride("resume");
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      if (profile && !(await flushProfile(profile))) return;
+      setModeOverride("resume");
+    } finally {
+      if (mountedRef.current) setIsSaving(false);
+    }
   }
 
   return (
@@ -768,6 +791,7 @@ export default function ProfilePage() {
               <ProfileWizard
                 profile={profile}
                 storageError={saveError}
+                isSaving={isSaving}
                 onUpdateData={updateData}
                 onUpdateStep={updateStep}
                 onExit={exitWizard}
@@ -779,6 +803,7 @@ export default function ProfilePage() {
               <ReviewProfile
                 data={profile.data}
                 storageError={saveError}
+                isSaving={isSaving}
                 onBack={() => {
                   updateStep(STEPS.length - 1);
                   setModeOverride("wizard");
@@ -922,6 +947,7 @@ function ResumeProfile({
 function ProfileWizard({
   profile,
   storageError,
+  isSaving,
   onUpdateData,
   onUpdateStep,
   onExit,
@@ -929,6 +955,7 @@ function ProfileWizard({
 }: {
   profile: StoredProfile;
   storageError: string | null;
+  isSaving: boolean;
   onUpdateData: (updater: (current: ProfileData) => ProfileData) => void;
   onUpdateStep: (step: number) => void;
   onExit: () => void;
@@ -972,10 +999,11 @@ function ProfileWizard({
         <Button
           type="button"
           variant="outline"
+          disabled={isSaving}
           onClick={onExit}
           className="rounded-xl border-slate-300"
         >
-          Save &amp; exit
+          {isSaving ? "Saving..." : "Save & exit"}
         </Button>
       </div>
 
@@ -1073,7 +1101,7 @@ function ProfileWizard({
                             ),
                           )
                         }
-                        placeholder="+260 ..."
+                        placeholder="+265 ..."
                       />
                     </div>
                     {data.phoneNumbers.length > 1 && (
@@ -1823,11 +1851,13 @@ function ProfileWizard({
 function ReviewProfile({
   data,
   storageError,
+  isSaving,
   onBack,
   onSave,
 }: {
   data: ProfileData;
   storageError: string | null;
+  isSaving: boolean;
   onBack: () => void;
   onSave: () => void;
 }) {
@@ -1850,6 +1880,7 @@ function ReviewProfile({
         <Button
           type="button"
           variant="outline"
+          disabled={isSaving}
           onClick={onBack}
           className="min-h-11 rounded-xl border-slate-300 px-6"
         >
@@ -1857,10 +1888,11 @@ function ReviewProfile({
         </Button>
         <Button
           type="button"
+          disabled={isSaving}
           onClick={onSave}
           className="min-h-11 rounded-xl bg-[#B85C38] px-7 text-white hover:bg-[#9F482C]"
         >
-          Save Profile
+          {isSaving ? "Saving..." : "Save Profile"}
         </Button>
       </div>
       <p className="mt-4 text-center text-xs leading-5 text-slate-500">
@@ -1893,13 +1925,21 @@ function SavedProfile({
           </h1>
           <p className="mt-2 text-slate-600">Preview your information or edit any section.</p>
         </div>
-        <Button
-          type="button"
-          onClick={onEdit}
-          className="min-h-11 rounded-xl bg-[#B85C38] px-6 text-white hover:bg-[#9F482C]"
-        >
-          Edit Profile
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/interview-creation"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+          >
+            Create Interview
+          </Link>
+          <Button
+            type="button"
+            onClick={onEdit}
+            className="min-h-11 rounded-xl bg-[#B85C38] px-6 text-white hover:bg-[#9F482C]"
+          >
+            Edit Profile
+          </Button>
+        </div>
       </div>
       <ProfilePreview data={data} />
       <p className="mt-4 text-center text-xs leading-5 text-slate-500">

@@ -19,8 +19,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const token = authorization.slice(7);
-    await adminAuth.verifyIdToken(token);
+    const token = authorization.slice("Bearer ".length);
+
+    try {
+      await adminAuth.verifyIdToken(token);
+    } catch {
+      return NextResponse.json(
+        { error: "Your session has expired. Please sign in again." },
+        { status: 401 }
+      );
+    }
 
     // Read the uploaded document.
     const formData = await request.formData();
@@ -65,6 +73,17 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Vacancy extraction error:", error);
+
+    if (
+      error instanceof Error &&
+      (error.message === "No readable text was found in this document." ||
+        error.message === "Unsupported document format.")
+    ) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 422 }
+      );
+    }
 
     return NextResponse.json(
       { error: "Unable to process this document. Please try again." },

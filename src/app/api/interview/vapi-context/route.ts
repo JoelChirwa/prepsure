@@ -28,8 +28,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const sessionId = body.sessionId;
+    let body: { sessionId?: unknown };
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
+    const sessionId = body?.sessionId;
 
     if (
       typeof sessionId !== "string" ||
@@ -42,7 +52,7 @@ export async function POST(request: NextRequest) {
     }
 
     const session = await getActiveVacancySession(
-      sessionId,
+      sessionId.trim(),
       decodedToken.uid
     );
 

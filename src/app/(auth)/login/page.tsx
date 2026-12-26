@@ -37,19 +37,23 @@ export default function LoginPage() {
         return;
       }
 
-      const profile = await getUserProfile(user.uid);
+      try {
+        const profile = await getUserProfile(user.uid);
 
-      if (!profile) {
+        if (!profile) {
+          router.replace("/profile");
+          return;
+        }
+
+        const completion = calculateProfileCompletion(profile.data);
+
+        if (completion > 40) {
+          router.replace("/interview-creation");
+        } else {
+          router.replace("/update-profile");
+        }
+      } catch {
         router.replace("/profile");
-        return;
-      }
-
-      const completion = calculateProfileCompletion(profile.data);
-
-      if (completion > 40) {
-        router.replace("/interview-creation");
-      } else {
-        router.replace("/update-profile");
       }
     } catch (loginError) {
       setError(

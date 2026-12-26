@@ -29,6 +29,8 @@ export function SiteHeader() {
 
     try {
       await logoutUser();
+      localStorage.removeItem("prepsure_active_vacancy_session");
+      sessionStorage.removeItem("prepsure_active_vacancy_session");
       setMobileMenuOpen(false);
       router.replace("/login");
       router.refresh();
@@ -54,7 +56,22 @@ export function SiteHeader() {
         {loading ? (
           <div className="h-9 w-20 animate-pulse rounded-lg bg-white/10" />
         ) : isAuthenticated ? (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 sm:gap-5">
+            <nav className="hidden items-center gap-6 text-sm font-medium text-slate-300 md:flex">
+              <Link
+                href="/interview-creation"
+                className="transition hover:text-white"
+              >
+                Create Interview
+              </Link>
+              <Link
+                href="/interview"
+                className="transition hover:text-white"
+              >
+                Interview
+              </Link>
+            </nav>
+
             <Link
               href="/profile"
               aria-label="Open your profile"
@@ -75,12 +92,13 @@ export function SiteHeader() {
 
             <button
               type="button"
-              aria-label="Log out"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 sm:hidden"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="authenticated-mobile-navigation"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="rounded-lg border border-white/15 p-2 transition hover:bg-white/10 md:hidden"
             >
-              <LogOut size={19} />
+              {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         ) : user ? (
@@ -149,6 +167,46 @@ export function SiteHeader() {
         </p>
       )}
 
+      {isAuthenticated && mobileMenuOpen && (
+        <nav
+          id="authenticated-mobile-navigation"
+          className="border-t border-white/10 bg-[#0B1020] px-6 py-5 md:hidden"
+        >
+          <div className="flex flex-col gap-5 text-sm font-medium text-slate-300">
+            <Link
+              href="/interview-creation"
+              onClick={() => setMobileMenuOpen(false)}
+              className="hover:text-white"
+            >
+              Create Interview
+            </Link>
+            <Link
+              href="/interview"
+              onClick={() => setMobileMenuOpen(false)}
+              className="hover:text-white"
+            >
+              Interview
+            </Link>
+            <Link
+              href="/profile"
+              onClick={() => setMobileMenuOpen(false)}
+              className="hover:text-white"
+            >
+              Profile
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="flex items-center gap-2 border-t border-white/10 pt-5 text-left font-semibold text-slate-300 hover:text-white disabled:opacity-50 sm:hidden"
+            >
+              <LogOut size={17} />
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+          </div>
+        </nav>
+      )}
+
       {!loading && !user && mobileMenuOpen && (
         <nav
           id="mobile-navigation"
@@ -176,7 +234,14 @@ export function SiteHeader() {
             >
               About PrepSure
             </a>
-            <div className="flex border-t border-white/10 pt-5">
+            <div className="flex items-center gap-5 border-t border-white/10 pt-5">
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="font-semibold text-white"
+              >
+                Log in
+              </Link>
               <Link
                 href="/register"
                 onClick={() => setMobileMenuOpen(false)}

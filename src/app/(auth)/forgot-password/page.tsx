@@ -5,7 +5,10 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { resetUserPassword } from "@/lib/firebase/auth";
+import {
+  resetUserPassword,
+  getAuthErrorMessage,
+} from "@/lib/firebase/auth";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -24,9 +27,10 @@ export default function ForgotPasswordPage() {
       setSent(true);
     } catch (resetError) {
       setError(
-        resetError instanceof Error
-          ? resetError.message
-          : "Unable to send a password reset email. Please try again.",
+        getAuthErrorMessage(
+          resetError,
+          "Unable to send a password reset email. Please try again.",
+        ),
       );
     } finally {
       setSubmitting(false);

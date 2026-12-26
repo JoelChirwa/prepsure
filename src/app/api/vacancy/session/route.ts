@@ -21,12 +21,32 @@ export async function POST(request: Request) {
       );
     }
 
-    const token = authorization.slice(7);
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    const token = authorization.slice("Bearer ".length);
+
+    let decodedToken;
+
+    try {
+      decodedToken = await adminAuth.verifyIdToken(token);
+    } catch {
+      return NextResponse.json(
+        { error: "Your session has expired. Please sign in again." },
+        { status: 401 }
+      );
+    }
 
     // Read vacancy description.
-    const body = await request.json();
-    const vacancyText = body.vacancyText;
+    let body: { vacancyText?: unknown };
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
+    const vacancyText = body?.vacancyText;
 
     if (typeof vacancyText !== "string" || !vacancyText.trim()) {
       return NextResponse.json(
@@ -74,8 +94,18 @@ export async function GET(request: Request) {
       );
     }
 
-    const token = authorization.slice(7);
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    const token = authorization.slice("Bearer ".length);
+
+    let decodedToken;
+
+    try {
+      decodedToken = await adminAuth.verifyIdToken(token);
+    } catch {
+      return NextResponse.json(
+        { error: "Your session has expired. Please sign in again." },
+        { status: 401 }
+      );
+    }
 
     const { searchParams } = new URL(request.url);
     const sessionIdParam = searchParams.get("sessionId");

@@ -177,18 +177,34 @@ export default function ProfilePage() {
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
             Manage your professional information for interview preparation.
           </p>
-          <Link
-            href="/update-profile"
-            className={cn(
-              buttonVariants({
-                className:
-                  "mt-6 rounded-xl bg-violet-500 text-white shadow-lg shadow-violet-500/20 hover:bg-violet-400",
-              })
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/update-profile"
+              className={cn(
+                buttonVariants({
+                  className:
+                    "rounded-xl bg-violet-500 text-white shadow-lg shadow-violet-500/20 hover:bg-violet-400",
+                })
+              )}
+            >
+              {data ? <Pencil size={16} /> : <UserRound size={16} />}
+              {data ? "Update Profile" : "Complete Profile"}
+            </Link>
+            {data && (
+              <Link
+                href="/interview-creation"
+                className={cn(
+                  buttonVariants({
+                    variant: "outline",
+                    className:
+                      "rounded-xl border-violet-200 bg-white text-violet-800 hover:bg-violet-50 hover:text-violet-900",
+                  })
+                )}
+              >
+                Create Interview
+              </Link>
             )}
-          >
-            {data ? <Pencil size={16} /> : <UserRound size={16} />}
-            {data ? "Update Profile" : "Complete Profile"}
-          </Link>
+          </div>
         </div>
 
         {!data ? (
@@ -336,7 +352,7 @@ export default function ProfilePage() {
                           {item.institution}
                         </p>
                         <p className="mt-1 text-xs text-slate-400">
-                          {item.field} {item.yearObtained && `• ${item.yearObtained}`}
+                          {[item.field, item.yearObtained].filter(Boolean).join(" • ")}
                         </p>
                       </div>
                     ))}
@@ -356,7 +372,12 @@ export default function ProfilePage() {
                           {item.organization}
                         </p>
                         <p className="mt-1 text-xs text-slate-400">
-                          {item.startDate} – {item.currentlyWorking ? "Present" : item.endDate}
+                          {[
+                            item.startDate,
+                            item.currentlyWorking ? "Present" : item.endDate,
+                          ]
+                            .filter(Boolean)
+                            .join(" – ")}
                         </p>
                         {item.responsibilities.filter(Boolean).length > 0 && (
                           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">

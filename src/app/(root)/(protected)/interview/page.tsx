@@ -68,6 +68,7 @@ export default function InterviewPage() {
 
     setIsStarting(true);
     setError("");
+    setTranscript([]);
     setNeedsSessionCreation(false);
     setNeedsProfileCompletion(false);
     setStatus("Authenticating your session");
@@ -91,11 +92,47 @@ export default function InterviewPage() {
 
       setStatus("Preparing your interview context");
 
-      let sessionData =
-        localStorage.getItem("prepsure_active_vacancy_session") ??
-        sessionStorage.getItem("prepsure_active_vacancy_session");
+      const storageKey = "prepsure_active_vacancy_session";
+      const rawSessionData =
+        localStorage.getItem(storageKey) ??
+        sessionStorage.getItem(storageKey);
 
-      if (!sessionData) {
+      let sessionId: string | null = null;
+
+      if (rawSessionData) {
+        try {
+          const parsed = JSON.parse(rawSessionData) as {
+            sessionId?: unknown;
+            expiresAt?: unknown;
+            userId?: unknown;
+          };
+          const expiresAtMs =
+            typeof parsed.expiresAt === "string"
+              ? Date.parse(parsed.expiresAt)
+              : Number.NaN;
+          const isExpired =
+            Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
+          const isWrongUser =
+            typeof parsed.userId === "string" && parsed.userId !== user.uid;
+
+          if (
+            typeof parsed.sessionId === "string" &&
+            parsed.sessionId.trim() &&
+            !isExpired &&
+            !isWrongUser
+          ) {
+            sessionId = parsed.sessionId.trim();
+          } else {
+            localStorage.removeItem(storageKey);
+            sessionStorage.removeItem(storageKey);
+          }
+        } catch {
+          localStorage.removeItem(storageKey);
+          sessionStorage.removeItem(storageKey);
+        }
+      }
+
+      if (!sessionId) {
         const sessionResponse = await fetch("/api/vacancy/session", {
           headers: {
             Authorization: `Bearer ${firebaseToken}`,
@@ -120,23 +157,15 @@ export default function InterviewPage() {
           );
         }
 
-        sessionData = JSON.stringify({
-          sessionId: sessionResult.session.sessionId,
-          expiresAt: sessionResult.session.expiresAt,
-        });
+        sessionId = sessionResult.session.sessionId;
         localStorage.setItem(
-          "prepsure_active_vacancy_session",
-          sessionData
+          storageKey,
+          JSON.stringify({
+            sessionId,
+            expiresAt: sessionResult.session.expiresAt,
+            userId: user.uid,
+          })
         );
-      }
-
-      const session = JSON.parse(sessionData);
-
-      if (
-        typeof session.sessionId !== "string" ||
-        !session.sessionId
-      ) {
-        throw new Error("Your interview session is invalid.");
       }
 
       setStatus("Preparing your interview plan");
@@ -148,7 +177,7 @@ export default function InterviewPage() {
           Authorization: `Bearer ${firebaseToken}`,
         },
         body: JSON.stringify({
-          sessionId: session.sessionId,
+          sessionId,
         }),
       });
 
@@ -158,6 +187,12 @@ export default function InterviewPage() {
       if (!preparationResponse.ok) {
         const preparationError =
           preparationData.error || "Unable to prepare your interview.";
+
+        if (preparationResponse.status === 404) {
+          localStorage.removeItem(storageKey);
+          sessionStorage.removeItem(storageKey);
+          setNeedsSessionCreation(true);
+        }
 
         if (preparationError.includes("candidate profile")) {
           setNeedsProfileCompletion(true);
@@ -177,7 +212,7 @@ export default function InterviewPage() {
             Authorization: `Bearer ${firebaseToken}`,
           },
           body: JSON.stringify({
-            sessionId: session.sessionId,
+            sessionId,
           }),
         }
       );
@@ -246,7 +281,7 @@ export default function InterviewPage() {
           setTranscript((previous) => [
             ...previous,
             {
-              role: message.role,
+              role: message.role === "assistant" ? "assistant" : "user",
               text: message.transcript,
             },
           ]);
@@ -264,6 +299,9 @@ export default function InterviewPage() {
 
       vapi.on("call-start-failed", (event) => {
         console.error("Vapi call start failed:", event);
+        vapiRef.current = null;
+        setIsActive(false);
+        setIsSpeaking(false);
         setError(
           event.error
             ? `The voice connection failed during ${event.stage}: ${event.error}`
@@ -273,14 +311,11 @@ export default function InterviewPage() {
       });
 
       vapi.on("error", (event) => {
-        console.error(
-          "Vapi error details:",
-          JSON.stringify(event, Object.getOwnPropertyNames(event ?? {}), 2)
-        );
+        console.error("Vapi error details:", event);
 
-        console.error("Vapi error message:", event?.message);
-        console.error("Vapi error type:", event?.type);
-        console.error("Vapi error cause:", event?.cause);
+        vapiRef.current = null;
+        setIsActive(false);
+        setIsSpeaking(false);
 
         const errorMessage =
           event?.message ||
@@ -296,9 +331,14 @@ export default function InterviewPage() {
 
       setStatus("Connecting to your interviewer");
 
-      await vapi.start(tokenData.assistantId, {
+      const call = await vapi.start(tokenData.assistantId, {
         variableValues: contextData.variableValues,
       });
+
+      if (!call) {
+        vapiRef.current = null;
+        throw new Error("Vapi could not start the interview call.");
+      }
     } catch (err) {
       console.error("Interview start error:", err);
 

@@ -29,6 +29,7 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [, setRefreshTick] = useState(0);
 
   useEffect(() => {
     const unsubscribe = observeAuthState((currentUser) => {
@@ -51,6 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await currentUser.getIdToken(true);
 
     setUser(currentUser);
+    // Force consumers to re-render when reload() mutates currentUser fields in place.
+    setRefreshTick((tick) => tick + 1);
 
     return currentUser;
   }, []);
